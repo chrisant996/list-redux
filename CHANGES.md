@@ -1,3 +1,12 @@
+## v0.32 -- TBD
+
+- Added wrapped line indicator.
+- Fixed hang when viewing a file with a multibyte character that straddles the maximum line length (regression introduced in v0.31).
+- Fixed wrapped rows overflowing the available width (did not count the hanging indent).
+- Fixed wrap width not excluding the line number and offset margin.
+- Fixed stale line wrapping after changing tab width.
+- Fixed [#3](https://github.com/chrisant996/list-redux/issues/3); ShowEndOfFileLine=No should affect the Help viewer.
+
 ## v0.31 -- 2026/02/10
 
 - Changed word wrap to limit the hanging indent to not exceed half of the terminal width.
