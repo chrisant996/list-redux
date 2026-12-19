@@ -96,6 +96,17 @@ public:
                                 // and then skip whitespace.
     };
 
+    enum SkipResult
+    {
+        SkipStoppedAtText,      // Non-whitespace follows; the wrap is real.
+        SkipStoppedAtLimit,     // Reached max line length or the end of the
+                                // parse buffer; the wrap is forced.
+        SkipEndOfLine,          // Consumed through a newline; the wrap only
+                                // split off trailing whitespace.
+        SkipEndOfData,          // Reached the end of the data; the wrap only
+                                // split off trailing whitespace.
+    };
+
                     FileLineIter(const ViewerOptions& options);
                     ~FileLineIter();
     FileLineIter&   operator=(FileLineIter&& other);
@@ -108,7 +119,7 @@ public:
     bool            More() const { return m_count > 0; }
     Outcome         Next(const BYTE*& bytes, uint32& length, uint32& width);
     uint32          HangingIndent() const { return m_hanging_indent; }
-    bool            SkipWhitespace(uint32 curr_len, uint32& skipped);
+    SkipResult      SkipWhitespace(uint32 curr_len, uint32& skipped);
     bool            IsBinaryFile() const { return m_binary_file; }
 
 #ifdef DEBUG

@@ -748,28 +748,41 @@ calc_width:
     return outcome;
 }
 
-bool FileLineIter::SkipWhitespace(uint32 curr_len, uint32& skipped)
+FileLineIter::SkipResult FileLineIter::SkipWhitespace(uint32 curr_len, uint32& skipped)
 {
     uint32 skip = 0;
     assert(m_options.max_line_length >= curr_len);
 
-    size_t max_skip = min<size_t>(m_options.max_line_length - curr_len, m_count);
-    if (max_skip > m_count)
-        max_skip = m_count;
+    const size_t max_line_skip = m_options.max_line_length - curr_len;
+    const size_t max_skip = min<size_t>(max_line_skip, m_count);
 
-    bool done = false;
+    SkipResult result;
     for (const BYTE* walk = m_bytes; true; ++skip, ++walk)
     {
         if (skip >= max_skip)
         {
-            done = true;
+            // If the limit is the end of the data (not max line length, and
+            // not the end of the parse buffer with more data after it), then
+            // nothing follows the whitespace.
+            if (max_skip < max_line_skip && m_count == m_available)
+                result = SkipEndOfData;
+            else
+                result = SkipStoppedAtLimit;
             break;
         }
 
         const BYTE c = *walk;
+        if (c == '\n')
+        {
+            // Stop after the newline:  whitespace at the beginning of the
+            // next line belongs to the next line.
+            ++skip;
+            result = SkipEndOfLine;
+            break;
+        }
         if (!IsWhiteSpace(c))
         {
-            done = true;
+            result = SkipStoppedAtText;
             break;
         }
     }
@@ -778,8 +791,20 @@ bool FileLineIter::SkipWhitespace(uint32 curr_len, uint32& skipped)
     m_count -= skip;
     m_available -= skip;
 
+    if (result == SkipEndOfLine)
+    {
+        // A newline cancels the hanging indent, so the next row starts a new
+        // line with no indent (the same as after BreakNewline).
+        m_hanging_indent = 0;
+        m_pending_width = 0;
+        m_pending_wrap_width = 0;
+        m_pending_wrap_indent = 0;
+        m_consecutive_spaces = m_options.internal_help_mode ? 0 : -1;
+        m_any_nonspace = false;
+    }
+
     skipped = skip;
-    return done;
+    return result;
 }
 
 #pragma endregion // FileLineIter
@@ -926,23 +951,25 @@ do_skip_whitespace:
         uint32 skipped;
         assert(m_processed >= m_pending_begin);
         assert(!((m_processed - m_pending_begin) & ~0xffff));
-        const bool done = m_line_iter.SkipWhitespace(uint32(m_processed - m_pending_begin), skipped);
+        const FileLineIter::SkipResult result = m_line_iter.SkipWhitespace(uint32(m_processed - m_pending_begin), skipped);
         m_pending_begin += skipped;
         m_processed += skipped;
-        if (done)
-            m_skip_whitespace = 0;
-        else if (!m_line_iter.More())
+        m_skip_whitespace = 0;
+        switch (result)
         {
-            if (m_skip_whitespace < 2)
-            {
-                // This case is meant to handle when the last line in a file wraps
-                // and is followed by whitespace.  Once it reaches the end of the
-                // file, More() will always return false, so this needs a way to
-                // stop skipping whitespace even when More() returns false.
-                ++m_skip_whitespace;
-                return;
-            }
-            m_skip_whitespace = 0;
+        case FileLineIter::SkipEndOfLine:
+            // The wrap only split off trailing whitespace, and the newline
+            // has been consumed, so the next row begins a new line.
+            ++m_current_line_number;
+            m_wrapped_current_line = false;
+            __fallthrough;
+        case FileLineIter::SkipEndOfData:
+            // The previous row doesn't actually continue onto another row,
+            // so it isn't a wrapped row.
+            assert(!m_lines.empty());
+            if (m_wrap && !m_formatting.empty())
+                m_formatting.back().m_wrapped = false;
+            break;
         }
     }
 
