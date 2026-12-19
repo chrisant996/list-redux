@@ -546,7 +546,19 @@ FileLineIter::Outcome FileLineIter::Next(const BYTE*& out_bytes, uint32& out_len
                 // Let the decoder read past can_consume.
                 c = m_decoder->Decode(walk, uint32(m_available - index), blen);
                 if (can_consume < index + blen && m_available > can_consume)
+                {
+                    // If the character can't fit within max_line_length,
+                    // end the line before it.  Otherwise the caller would
+                    // reload at the same offset and this would make no
+                    // progress forever, since the remaining length budget
+                    // never grows for a pending line.
+                    if (m_pending_length + blen > m_options.max_line_length)
+                    {
+                        assert(m_pending_length > 0);
+                        outcome = BreakMax;
+                    }
                     break; // Not enough data; resync and continue.
+                }
 
                 // Calc width of codepoint.
                 if (c == '\t' && m_options.expand_tabs)
