@@ -598,7 +598,10 @@ calc_width:
                 }
             }
 
-            if (wrap > clen && m_pending_width + clen > wrap)
+            // A row must contain at least one character, even if the hanging
+            // indent leaves too little room for it; otherwise no progress
+            // can be made.
+            if (wrap > clen && m_pending_width + clen > wrap && m_pending_length)
             {
                 // Wrapping width reached.
                 if (m_pending_wrap_length)
@@ -711,12 +714,15 @@ calc_width:
             assert(max_hanging_indent > 0);
             m_hanging_indent = m_pending_wrap_indent + m_options.hanging_extra;
             m_hanging_indent = min(m_hanging_indent, max_hanging_indent);
+            // FormattingInfo stores the indent in a BYTE.
+            m_hanging_indent = min<uint32>(m_hanging_indent, UCHAR_MAX);
         }
-        // Reset pending state.
+        // Reset pending state.  The next row is displayed after the hanging
+        // indent, so the indent counts toward the next row's width.
         m_pending_length = 0;
-        m_pending_width = 0;
+        m_pending_width = m_hanging_indent;
         m_pending_wrap_length = 0;
-        m_pending_wrap_width = 0;
+        m_pending_wrap_width = m_hanging_indent;
         m_consecutive_spaces = m_options.internal_help_mode ? 0 : -1;
         m_any_nonspace = !!m_hanging_indent;
 #ifdef DEBUG
@@ -1492,9 +1498,22 @@ unsigned ContentCache::FormatLineData(const size_t line, bool middle, unsigned l
 
     if (fmt.m_leading_indent)
     {
-        visible_len = min<uint32>(left_offset, fmt.m_leading_indent);
-        total_cells = visible_len;
-        s.AppendSpaces(fmt.m_leading_indent - visible_len);
+        // The indent counts toward the row's width (FileLineIter includes it
+        // when deciding where to wrap) and toward tab stops.
+        total_cells = fmt.m_leading_indent;
+        if (left_offset >= fmt.m_leading_indent)
+        {
+            // Indent is entirely scrolled off to the left.
+            visible_len = fmt.m_leading_indent;
+        }
+        else
+        {
+            // Some of the indent is visible; this mirrors how append_text()
+            // transitions from the scrolled-off area to the visible area.
+            visible_len = fmt.m_leading_indent - left_offset;
+            left_offset = 0;
+            s.AppendSpaces(visible_len);
+        }
     }
 
     // PREF:  Optimize color runs.  "{color}a{norm}{color}b{norm}" can be more
