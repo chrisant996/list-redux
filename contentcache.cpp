@@ -1414,7 +1414,7 @@ unsigned ContentCache::CalcMarginWidth(bool hex_mode)
     return margin;
 }
 
-unsigned ContentCache::FormatLineData(const size_t line, bool middle, unsigned left_offset, StrW& s, const unsigned max_width, Error& e, const WCHAR* const color, const FoundOffset* const found_line, unsigned max_len)
+unsigned ContentCache::FormatLineData(const size_t line, bool middle, unsigned left_offset, StrW& s, const unsigned full_width, Error& e, const WCHAR* const color, const FoundOffset* const found_line, unsigned max_len)
 {
     if (!EnsureFileData(line, e))
         return 0;
@@ -1481,6 +1481,15 @@ unsigned ContentCache::FormatLineData(const size_t line, bool middle, unsigned l
     s.AppendColor(color ? color : norm);
 
     const auto fmt = m_map.GetFormattingInfo(line);
+
+    // When a line wraps, FileLineIter reserves the last cell for the wrapped
+    // line indicator.  But when it wraps at whitespace, the skipped trailing
+    // whitespace still belongs to the line (the next line begins after it),
+    // so the line's length can exceed the wrap width.  Clip the content so
+    // the indicator always fits.
+    const bool show_wrap_char = (m_options.wrapping && fmt.m_wrapped && m_options.wrap_char);
+    const unsigned max_width = full_width - (show_wrap_char && full_width > 0);
+
     if (fmt.m_leading_indent)
     {
         visible_len = min<uint32>(left_offset, fmt.m_leading_indent);
@@ -1695,12 +1704,12 @@ unsigned ContentCache::FormatLineData(const size_t line, bool middle, unsigned l
     }
 
 LOut:
-    if (m_options.wrapping && fmt.m_wrapped && m_options.wrap_char)
+    if (show_wrap_char)
     {
         s.AppendColorOverlay(norm, GetColor(ColorElement::Wrapped));
         append_text(&m_options.wrap_char, 1);
     }
-    if (m_options.show_debug_info && visible_len < max_width)
+    if (m_options.show_debug_info && visible_len < full_width)
     {
         append_text(c_eol_marker, -1);
         s.AppendColor(color ? color : norm);
@@ -1712,9 +1721,9 @@ LOut:
     if (left_offset)
         visible_len = 0;
 #ifdef DEBUG
-    assert(visible_len <= max_width);
-    if (!left_offset && visible_len >= max_width)
-        assert(visible_len == max_width || m_map.GetWrapWidth());
+    assert(visible_len <= full_width);
+    if (!left_offset && visible_len >= full_width)
+        assert(visible_len == full_width || m_map.GetWrapWidth());
 #endif
     return visible_len;
 }
