@@ -586,6 +586,15 @@ LAutoFitContentWidth:
     assert(autofit_retries != 2); // Should be impossible to occur...
     const unsigned margin_width = m_context.CalcMarginWidth(m_hex_mode);
     m_content_width = m_terminal_width - show_scrollbar;
+    if (!m_hex_mode)
+    {
+        // In text mode the margin (line numbers and offsets) precedes the
+        // content, so the content (and the wrap width) must exclude it.  If
+        // the terminal is too narrow, let the margin overflow instead.
+        const unsigned c_min_content_width = 8;
+        if (m_content_width >= margin_width + c_min_content_width)
+            m_content_width -= margin_width;
+    }
     {
         Error e;
         m_context.SetWrapWidth(m_wrap ? m_content_width : 0);
