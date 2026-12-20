@@ -1,4 +1,4 @@
-## v0.32 -- TBD
+## v0.33 -- TBD
 
 - Added wrapped line indicator.
 - Fixed hang when viewing a file with a multibyte character that straddles the maximum line length (regression introduced in v0.31).
