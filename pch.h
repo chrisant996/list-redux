@@ -26,6 +26,10 @@
 // commonly used commands.
 #define INCLUDE_MENU_ROW
 
+// Define this to make Binary files increment the line number for every row,
+// instead of at every linefeed.
+#define BINARY_FILE_LINENO_IS_ROW
+
 //#define INCLUDE_CTRLMODE_PERIOD
 //#define INCLUDE_CTRLMODE_SPACE
 

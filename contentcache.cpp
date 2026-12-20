@@ -1000,7 +1000,11 @@ do_skip_whitespace:
 
         assert(line_length);
         m_lines.emplace_back(m_pending_begin);
+#ifdef BINARY_FILE_LINENO_IS_ROW
         if (m_wrap && !IsBinaryFile())
+#else
+        if (m_wrap)
+#endif
             m_line_numbers.emplace_back(m_current_line_number);
         if (m_wrap)
             m_formatting.emplace_back(std::move(fmt));
@@ -1018,9 +1022,15 @@ do_skip_whitespace:
         {
         case FileLineIter::BreakMax:
         case FileLineIter::BreakWrap:
+#ifdef BINARY_FILE_LINENO_IS_ROW
             if (!IsBinaryFile())
                 break;
             __fallthrough;
+#else
+            // The row continues onto the next row; only a real newline
+            // advances the line number (even in binary files).
+            break;
+#endif
         case FileLineIter::BreakNewline:
             ++m_current_line_number;
             m_wrapped_current_line = false;
